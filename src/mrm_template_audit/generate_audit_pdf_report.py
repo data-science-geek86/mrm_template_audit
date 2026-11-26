@@ -237,14 +237,20 @@ def generate_audit_pdf_report(
     # Identify passed sections (Template items NOT in missing list)
     all_tpl_sections = {item['heading_text'].lower() for item in audit_results["template_structure"]}
     missing_texts = {e['section'].lower() for e in missing}
-    passed_sections = all_tpl_sections - missing_texts
+    incorrect_numbered_texts = {inc_num['section'].lower() for inc_num in numbering}
+    passed_sections = all_tpl_sections - missing_texts - incorrect_numbered_texts
 
     if passed_sections:
         story.append(Paragraph("✅ The following sections exist, are correctly numbered, and follow standard mandates:", styles['StatusPass']))
         passed_list = " | ".join([s.title() for s in sorted(passed_sections)])
         story.append(Paragraph(f"<i>{passed_list}</i>", styles['CorporateBody']))
+    elif incorrect_numbered_texts:
+        story.append(Paragraph("⚠️ The following sections exist, are incorrectly numbered:", styles['StatusPass']))
+        incorrect_numbered_list = " | ".join([s.title() for s in sorted(incorrect_numbered_texts)])
+        story.append(Paragraph(f"<i>{passed_list}</i>", styles['CorporateBody']))
+        
     else:
-        story.append(Paragraph("⚠️ No compliant standard sections were detected in the model document.", styles['StatusPass']))
+        story.append(Paragraph("❌ No compliant standard sections were detected in the model document.", styles['StatusPass']))
     
     story.append(Spacer(1, 0.15*inch))
     
