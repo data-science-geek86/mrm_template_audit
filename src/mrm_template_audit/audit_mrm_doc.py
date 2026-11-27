@@ -1,3 +1,4 @@
+import os
 import pandas as pd
 import re
 import docx
@@ -49,7 +50,7 @@ def extract_toc_from_document(file_path):
             # Get the level from the style name (e.g., 'toc 1' -> 1)
             level_match = re.search(r'\d+', style_name)
             level = level_match.group() if level_match else "Unknown"
-            
+            print(style_name)
             
             # 1. Strip the Page Number (Everything after the LAST tab or large space)
             # We split by tab and keep everything EXCEPT the last element (the page number)
@@ -87,7 +88,7 @@ def extract_toc_from_document(file_path):
                 })
     
     return(toc_data)
-    
+  
     
     
 
@@ -173,6 +174,7 @@ def infer_toc_from_document(file_path):
         print(f"--- Warning - Check the file manually. Unable to infer the TOC from Document Structure from: {file_path} ---")
 
     return toc_entries
+
 
 
 import pandas as pd
@@ -362,6 +364,7 @@ def extract_heading_structure_with_numbering(file_path, num_definitions):
                 heading_num = "N/A"
 
             toc_entries.append({
+                "type": "Document Structure",
                 'heading_number': heading_num,
                 'heading_text': para.text.strip(),
                 'style': para.style.name,
@@ -442,14 +445,14 @@ def audit_model_document(model_path, template_path):
         if t_text not in model_map:
             audit_report["template_discrepancies"].append({
                 "issue": "Missing Mandatory Section",
-                "section": t_text.upper(),
+                "section": t_text,
                 "details": f"Section '{t_text}' is required by template but missing in model document."
             })
         elif model_map[t_text] != t_num:
             audit_report["template_discrepancies"].append({
                 "issue": "Incorrect Section Numbering",
                 "section": t_text,
-                "details": f"Expected numbering '{t_num}' per template, but found '{model_map[t_text]}' in model."
+                "details": f"Expected numbering '{t_num}' as per template, but found '{model_map[t_text]}' in model document."
             })
 
     # CHECK B: Model vs Template (Extra/Non-Standard Sections)
@@ -457,18 +460,95 @@ def audit_model_document(model_path, template_path):
         if m_text not in template_map:
             audit_report["template_discrepancies"].append({
                 "issue": "Extra/Non-Standard Section Detected",
-                "section": m_text.upper(),
-                "details": f"Section '{m_text}' (Number: {m_num}) is not defined in the standard template."
+                "section": m_text,
+                "details": f"Heading Section '{m_text}' (Heading Number: {m_num}) is not defined in the standard template."
             })
 
     # Data Attachments for transparency
     audit_report["doc_literal_toc"] = filtered_literal_toc
     audit_report["template_structure"] = filtered_template_structure
     audit_report["body_headings"] = body_headings
+
+    # ADDITIONAL INFORMATION: 
+    doc_body_headings =  pd.DataFrame(audit_report['body_headings'])
+    # Suffix the columns with "Document" to avoid confusion with template headings
+    doc_body_headings.columns = [f"Document_{col}" for col in doc_body_headings.columns]
+
+    template_structure = pd.DataFrame(audit_report['template_structure'])
+    # Suffix the columns with "Template" to avoid confusion with document headings
+    template_structure.columns = [f"Template_{col}" for col in template_structure.columns]
+
+    # Merge doc_body_headings with template_structure on heading_text (case-insensitive) such that heading order from template is preserved, and any missing headings from either side are flagged
     
-    # Audited File and template File Details
-    audit_report["audited_file_name"] = model_path
-    audit_report["template_file_name"] = template_path
+    doc_template_merged_df = pd.merge(
+         
+        template_structure,
+        doc_body_headings, 
+        right_on = doc_body_headings['Document_heading_text'].str.lower(), 
+        left_on = template_structure['Template_heading_text'].str.lower(), 
+        how='outer', 
+        indicator=True
+    )
+
+    # Sort using a tuple of integers as the sort key
+    def parse_section_key(x):
+        if pd.isna(x) or str(x).strip() == "":
+            return (float("inf"),)  # Pushes NaN/empty rows to the end
+        return tuple(int(part) for part in str(x).strip().split(".") if part)
+
+    doc_template_merged_df_sorted = doc_template_merged_df.sort_values(
+        by="Template_heading_number",
+        key=lambda col: col.map(parse_section_key)
+        ).reset_index(drop=True)
+
+    # Rename columns (key_0, merge_indicator) to more meaningful names
+    doc_template_merged_df_sorted.rename(columns={
+        'key_0': 'heading_text',
+        '_merge': 'match_indicator'
+    }, inplace=True)
+
+    # Rename values of match_indicator to more descriptive terms
+    doc_template_merged_df_sorted['match_indicator'] = doc_template_merged_df_sorted['match_indicator'].map({
+        'left_only': 'Template Only',
+        'right_only': 'Document Only',
+        'both': 'Matched in Both Template and Document'
+    })
+
+    # Rename columns to be more presentatable and descriptive
+    doc_template_merged_df_sorted.rename(columns={
+        'heading_text': 'Heading Text',
+        'Template_type': 'Template Type',
+        'Template_level': 'Template Level',
+        'Template_heading_number': 'Template Heading Number',
+        'Template_heading_text': 'Template Heading Text',
+        'Document_type': 'Document Type',
+        'Document_heading_number': 'Document Heading Number',
+        'Document_heading_text': 'Document Heading Text',
+        'Document_style': 'Document Style',
+        'Document_ilvl': 'Document Level',
+        'match_indicator': 'Match Indicator'
+    }, inplace=True)
+
+
+    # Rename "doc_template_merged_df" table be more descriptive or suggestive of its purpose    
+    audit_report["doc_template_structural_view"] = doc_template_merged_df_sorted
+
+    # Additional Info: 
+    audit_report["summary"] = {
+        "total_toc_entries": len(filtered_literal_toc),
+        "total_body_headings": len(body_headings),
+        "template_sections": len(filtered_template_structure)
+    }
+
+    audit_report["template_file_name"] = os.path.abspath(template_path)
+    audit_report["audited_file_name"] = os.path.abspath(model_path)
+
+    if not audit_report["internal_discrepancies"]:
+        print("=== INTERNAL INTEGRITY AUDIT (TOC vs. Body) ===")
+        print("No discrepancies found. TOC matches the Document Body.")
+    if not audit_report["template_discrepancies"]:
+        print("=== TEMPLATE COMPLIANCE AUDIT (Model vs. Standard) ===")
+        print("Document is 100% compliant with the Enterprise Template.")
 
     return audit_report
 
