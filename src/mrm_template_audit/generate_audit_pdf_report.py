@@ -247,17 +247,19 @@ def generate_audit_pdf_report(audit_results: dict, output_filename: str) -> None
     story.append(Spacer(1, 0.25 * inch))
 
     # =========================================================================
-    # 2. INTERNAL INTEGRITY (TOC SYNCHRONIZATION)
+    # 2. MODEL DOCUMENT INTEGRITY (TOC SYNCHRONIZATION)
     # =========================================================================
-    story.append(Paragraph("2. INTERNAL INTEGRITY (TOC SYNCHRONIZATION)", styles["SectionHeader"]))
+    story.append(Paragraph("2. MODEL DOCUMENT INTEGRITY (TOC SYNCHRONIZATION)", styles["SectionHeader"]))
 
     if int_errs == 0:
         story.append(
-            Paragraph("PASS: No internal TOC vs. body discrepancies were reported.", styles["StatusPass"])
+            Paragraph("PASS: The Table of Contents and document body are fully aligned; no structural updates are needed.", 
+                      styles["StatusPass"])
         )
     else:
         story.append(
-            Paragraph(f"{int_errs} internal discrepancy(ies) detected.", styles["StatusFail"])
+            Paragraph(f"{int_errs} internal discrepancy(ies) detected. The Table of Contents does not match the document body; review and update the headings or section structure to ensure alignment.", 
+                      styles["StatusFail"])
         )
         story.append(Spacer(1, 0.08 * inch))
         int_rows = [[
@@ -310,7 +312,6 @@ def generate_audit_pdf_report(audit_results: dict, output_filename: str) -> None
     else:
         total_tpl = len(all_tpl_sections)
         story.append(
-            #Paragraph("No template sections passed without numbering or presence issues.", styles["CorporateBody"])
             Paragraph(f"""
             None of the {total_tpl} expected template sections passed without issues - each is affected by 
             missing content, numbering discrepancies, or both. See Section 3B for specific remediation items.
@@ -355,7 +356,6 @@ def generate_audit_pdf_report(audit_results: dict, output_filename: str) -> None
             ])
 
         gap_table = LongTable(gap_rows, colWidths=[1.5 * inch, 1.8 * inch, 3.2 * inch], repeatRows=1)
-        #gap_table.setStyle(_standard_table_style(header_bg=COLOR_SECONDARY, header_fg=colors.white))
         gap_table.setStyle(_standard_table_style())
         story.append(gap_table)
 
@@ -450,7 +450,6 @@ def generate_audit_pdf_report(audit_results: dict, output_filename: str) -> None
     # =========================================================================
     story.append(Paragraph("5. TEMPLATE VS. DOCUMENT STRUCTURAL VIEW", styles["SectionHeader"]))
     struct_df = audit_results.get("doc_template_structural_view")
-    print(audit_results["doc_template_structural_view"])
     if isinstance(struct_df, pd.DataFrame) and not struct_df.empty:
         # Select/order key columns cleanly if present, otherwise include all columns
         preferred_cols = [
@@ -467,9 +466,6 @@ def generate_audit_pdf_report(audit_results: dict, output_filename: str) -> None
             "Match Indicator"
         ]
 
-        #cols = [c for c in preferred_cols if c in struct_df.columns] + [
-        #    c for c in struct_df.columns if c not in preferred_cols
-        #]
 
         cols = preferred_cols
 

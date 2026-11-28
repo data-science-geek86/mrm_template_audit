@@ -41,7 +41,6 @@ def extract_toc_from_document(file_path):
 
     # Regex pattern to separate Numbering (e.g., 1.2.3) from Title
     # Group 1: The Numbering | Group 2: The Title
-    #heading_split_pattern = r'^([\d\.]+)\s+(.*)'
     heading_split_pattern = r'^(?:Section\s+)?(\d+(?:\.\d+)*)\.?\s+(.*)'
 
     for p in not_none:
@@ -50,7 +49,6 @@ def extract_toc_from_document(file_path):
             # Get the level from the style name (e.g., 'toc 1' -> 1)
             level_match = re.search(r'\d+', style_name)
             level = level_match.group() if level_match else "Unknown"
-            print(style_name)
             
             # 1. Strip the Page Number (Everything after the LAST tab or large space)
             # We split by tab and keep everything EXCEPT the last element (the page number)
@@ -137,7 +135,6 @@ def infer_toc_from_document(file_path):
         if para.style.name.startswith('Heading'):
 
             style_name = para.style.name.lower()
-            print(style_name)
             #level = para.style.name.split()[-1]
             level_match = re.search(r'\d+', style_name)
             level = level_match.group() if level_match else "Unknown"
@@ -152,7 +149,6 @@ def infer_toc_from_document(file_path):
             
             # Separate Numbering from Text
             match = re.match(heading_split_pattern, raw_text)
-            print(match)
             if match:
                 h_number = match.group(1)
                 h_text = match.group(2)
