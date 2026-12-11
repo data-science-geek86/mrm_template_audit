@@ -203,27 +203,27 @@ from docx import Document
 from docx.oxml.ns import qn
 
 # DOCSTRING WIP - get_numbering_definitions 
-    """
-    Parses the internal `numbering.xml` of a Word document to extract list start values.
+"""
+Parses the internal `numbering.xml` of a Word document to extract list start values.
 
-    This function navigates the Word document's XML hierarchy to map specific list 
-    instances (`numId`) to their underlying abstract definitions. It identifies the 
-    starting integer for every indentation level (ilvl), allowing the parser to 
-    respect custom numbering (e.g., a document starting at Section 3 instead of 1).
+This function navigates the Word document's XML hierarchy to map specific list 
+instances (`numId`) to their underlying abstract definitions. It identifies the 
+starting integer for every indentation level (ilvl), allowing the parser to 
+respect custom numbering (e.g., a document starting at Section 3 instead of 1).
 
-    Args:
-        doc (docx.document.Document): An initialized python-docx Document object.
+Args:
+    doc (docx.document.Document): An initialized python-docx Document object.
 
-    Returns:
-        dict: A nested dictionary mapping list IDs to level start values.
-            Format: `{ numId: { ilvl: start_value } }`
-            Example: `{ '1': { 0: 3, 1: 1 } }` indicates a list where the top 
-            level starts at 3.
+Returns:
+    dict: A nested dictionary mapping list IDs to level start values.
+        Format: `{ numId: { ilvl: start_value } }`
+        Example: `{ '1': { 0: 3, 1: 1 } }` indicates a list where the top 
+        level starts at 3.
 
-    Note:
-        Word stores numbering in two parts: `abstractNum` (the template) and 
-        `num` (the instance). This function resolves the link between both.
-    """
+Note:
+    Word stores numbering in two parts: `abstractNum` (the template) and 
+    `num` (the instance). This function resolves the link between both.
+"""
 
 def get_numbering_definitions(doc):
     """
@@ -312,27 +312,27 @@ def get_numbering_definitions(doc):
 
 
 # DOCSTRING WIP - get_numbering_info(para):
-    """
-    Extracts numbering metadata (level and list ID) for a specific paragraph.
+"""
+Extracts numbering metadata (level and list ID) for a specific paragraph.
 
-    The function checks for numbering properties (`numPr`) in two locations:
-    1. Directly applied to the paragraph (Direct Formatting).
-    2. Defined within the paragraph's associated Style (Style Formatting).
+The function checks for numbering properties (`numPr`) in two locations:
+1. Directly applied to the paragraph (Direct Formatting).
+2. Defined within the paragraph's associated Style (Style Formatting).
 
-    Args:
-        para (docx.text.paragraph.Paragraph): The paragraph object to inspect.
+Args:
+    para (docx.text.paragraph.Paragraph): The paragraph object to inspect.
 
-    Returns:
-        tuple: A tuple containing (ilvl, numId):
-            - ilvl (int): The indentation level (0 for top-level, 1 for sub-level, etc.).
-            - numId (str): The unique identifier for the list instance.
-            Returns (None, None) if the paragraph is not part of a list.
+Returns:
+    tuple: A tuple containing (ilvl, numId):
+        - ilvl (int): The indentation level (0 for top-level, 1 for sub-level, etc.).
+        - numId (str): The unique identifier for the list instance.
+        Returns (None, None) if the paragraph is not part of a list.
 
-    Example:
-        >>> level, list_id = get_numbering_info(paragraph)
-        >>> print(level)
-        0
-    """
+Example:
+    >>> level, list_id = get_numbering_info(paragraph)
+    >>> print(level)
+    0
+"""
 
 def get_numbering_info(para):
     """Return the paragraph's (ilvl, numId), including style numbering."""
@@ -453,44 +453,44 @@ import pandas as pd
 from docx import Document
 
 # extract_heading_structure_with_numbering
-    """
-    Extracts the document heading hierarchy by resolving auto-generated Word numbering.
+"""
+Extracts the document heading hierarchy by resolving auto-generated Word numbering.
 
-    This function iterates through the paragraphs of a document and identifies those 
-    with 'Heading' styles. It uses a stateful counter mechanism to track section 
-    numbers across different list instances (numId) and indentation levels (ilvl). 
-    It respects custom starting values (e.g., Section 3) by referencing the 
-    provided numbering definitions.
+This function iterates through the paragraphs of a document and identifies those 
+with 'Heading' styles. It uses a stateful counter mechanism to track section 
+numbers across different list instances (numId) and indentation levels (ilvl). 
+It respects custom starting values (e.g., Section 3) by referencing the 
+provided numbering definitions.
 
-    Logic Flow:
-        1. **Detection:** Identifies paragraphs where the style name starts with 'Heading'.
-        2. **State Tracking:** Uses `active_counters` with a key of `(numId, ilvl)` to 
-           support multiple independent lists within a single document.
-        3. **Initialization:** If a level is encountered for the first time, it starts 
-           at the value defined in `num_definitions`.
-        4. **Resetting:** When a higher-level heading is found (e.g., Level 1), all 
-           active sub-level counters (Level 2+) for that list are reset to their 
-           defined start values.
-        5. **Formatting:** Constructs a dot-separated string (e.g., "1.2.1") based 
-           on the current state of parent counters.
+Logic Flow:
+    1. **Detection:** Identifies paragraphs where the style name starts with 'Heading'.
+    2. **State Tracking:** Uses `active_counters` with a key of `(numId, ilvl)` to 
+       support multiple independent lists within a single document.
+    3. **Initialization:** If a level is encountered for the first time, it starts 
+       at the value defined in `num_definitions`.
+    4. **Resetting:** When a higher-level heading is found (e.g., Level 1), all 
+       active sub-level counters (Level 2+) for that list are reset to their 
+       defined start values.
+    5. **Formatting:** Constructs a dot-separated string (e.g., "1.2.1") based 
+       on the current state of parent counters.
 
-    Args:
-        file_path (str): Path to the .docx file to be processed.
-        num_definitions (dict): Numbering metadata obtained from `get_numbering_definitions`.
-            Expected format: `{ numId: { ilvl: start_value } }`.
+Args:
+    file_path (str): Path to the .docx file to be processed.
+    num_definitions (dict): Numbering metadata obtained from `get_numbering_definitions`.
+        Expected format: `{ numId: { ilvl: start_value } }`.
 
-    Returns:
-        list[dict]: A list of dictionaries consistent with other extraction tools.
-            Each dictionary contains:
-            - **heading_number** (str): The resolved section number (e.g., "3.1.2") or "N/A".
-            - **heading_text** (str): The text content of the heading.
-            - **style** (str): The original Word style name (e.g., "Heading 1").
-            - **ilvl** (int or None): The raw indentation level extracted from the XML.
+Returns:
+    list[dict]: A list of dictionaries consistent with other extraction tools.
+        Each dictionary contains:
+        - **heading_number** (str): The resolved section number (e.g., "3.1.2") or "N/A".
+        - **heading_text** (str): The text content of the heading.
+        - **style** (str): The original Word style name (e.g., "Heading 1").
+        - **ilvl** (int or None): The raw indentation level extracted from the XML.
 
-    Example:
-        >>> doc = Document("MDD.docx")
-        >>> defs = get_numbering_definitions(doc)
-        >>> structure = extract_heading_structure_with_numbering("MDD.docx", defs)
+Example:
+    >>> doc = Document("MDD.docx")
+    >>> defs = get_numbering_definitions(doc)
+    >>> structure = extract_heading_structure_with_numbering("MDD.docx", defs)
     """
 def extract_heading_structure_with_numbering(file_path, num_definitions, doc_heading_style="Heading"):
     """Extract heading text and its resolved Word numbering."""

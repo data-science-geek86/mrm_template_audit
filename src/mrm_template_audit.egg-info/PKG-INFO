@@ -120,39 +120,39 @@ You can run first the function `audit_model_document` and then `generate_audit_p
 
 ```
 
-{
-  "audited_file_name": "Model_Validation_2026.docx",
-  "template_file_name": "Corporate_Model_Template_v2.docx",
-  "internal_discrepancies": [
-    {
-      "issue": "Heading Mismatch",
-      "toc_location": "Section 2.1",
-      "details": "TOC label does not match document section heading."
-    }
-  ],
-  "template_discrepancies": [
-    {
-      "issue": "Missing Mandatory Section",
-      "section": "3. Risk Assessment",
-      "details": "Section missing in target document."
-    },
-    {
-      "issue": "Incorrect Section Numbering",
-      "section": "4. Model Testing",
-      "details": "Found numbered as 4.1 instead of 4.0."
-    },
-    {
-      "issue": "Extra/Non-Standard Section",
-      "section": "5. Appendix C",
-      "details": "Section not part of standard template."
-    }
-  ],
-  "template_structure": [
-    { "heading_text": "Executive Summary" },
-    { "heading_text": "Model Overview" },
-    { "heading_text": "Risk Assessment" }
-  ]
-}
+{'internal_discrepancies': [],
+ 'template_discrepancies': [{'issue': 'Incorrect Section Numbering',
+   'section': 'model methodology',
+   'details': "Expected numbering '3' as per template, but found '1' in model document."},
+  {'issue': 'Incorrect Section Numbering',
+   'section': 'variable selection',
+   'details': "Expected numbering '3.1' as per template, but found '1.1' in model document."},
+  {'issue': 'Extra/Non-Standard Section Detected',
+   'section': 'development testing & performance',
+   'details': "Heading Section 'development testing & performance' (Heading Number: 2) is not defined in the standard template."}],
+ 'doc_literal_toc': [{'type': 'Literal TOC Entry',
+   'level': '2',
+   'heading_number': '1',
+   'heading_text': 'Model Methodology'},
+  {'type': 'Literal TOC Entry',
+   'level': '3',
+   'heading_number': '1.1',
+   'heading_text': 'Variable Selection'},
+  {'type': 'Literal TOC Entry',
+   'level': '2',
+   'heading_number': '2',
+   'heading_text': 'Development Testing & Performance'}],
+ 'template_structure': [{'type': 'Literal TOC Entry',
+   'level': '1',
+   'heading_number': '3',...}]
+...
+ 'summary': {'total_toc_entries': 3,
+  'total_body_headings': 3,
+  'template_sections': 2},
+ 'template_file_name': 'f:\\E-Drive-Backup\\DataScienceTree\\A0_Analytics_Support\\Automation\\02_Deterministic_Reviewer\\mrm_template_audit_repo\\test\\2_MDD_Template_TOC_NoManual_Section_Number.docx',
+ 'audited_file_name': 'f:\\E-Drive-Backup\\DataScienceTree\\A0_Analytics_Support\\Automation\\02_Deterministic_Reviewer\\mrm_template_audit_repo\\test\\MDD_Submission_v2 - TOC.docx'}
+
+
 ```
 
 ## Report Architecture
@@ -161,7 +161,8 @@ You can run first the function `audit_model_document` and then `generate_audit_p
 
 ┌───────────────────────────────────────────────┐
 │              DOCUMENT AUDIT REPORT            │
-│  Model: <Name>  |  Template: <Name>           │
+│                                               |
+|  Model: <Name>  |  Template: <Name>           │
 │  Audit ID, Date & Reference Table             │
 ├───────────────────────────────────────────────┤
 │  1. EXECUTIVE SUMMARY                         │
@@ -173,6 +174,14 @@ You can run first the function `audit_model_document` and then `generate_audit_p
 │     - Technical Details Discrepancy Table     │
 ├───────────────────────────────────────────────┤
 │  3. TEMPLATE COMPLIANCE & STRUCTURE           │
+│     - A. Compliant Standard Sections          │
+│     - B. Structural & Compliance Gaps Table   │
+├───────────────────────────────────────────────┤
+│  4. EXTRACTED DOCUMENT & TEMPLATE STRUCTURES  │
+│     - A. Compliant Standard Sections          │
+│     - B. Structural & Compliance Gaps Table   │
+├───────────────────────────────────────────────┤
+│  5. TEMPLATE VS. DOCUMENT STRUCTURAL VIEW     │
 │     - A. Compliant Standard Sections          │
 │     - B. Structural & Compliance Gaps Table   │
 ├───────────────────────────────────────────────┤
