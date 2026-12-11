@@ -1,5 +1,5 @@
-from datetime import datetime
 import os
+from datetime import datetime
 from xml.sax.saxutils import escape
 
 import pandas as pd
@@ -247,19 +247,17 @@ def generate_audit_pdf_report(audit_results: dict, output_filename: str) -> None
     story.append(Spacer(1, 0.25 * inch))
 
     # =========================================================================
-    # 2. MODEL DOCUMENT INTEGRITY (TOC SYNCHRONIZATION)
+    # 2. INTERNAL INTEGRITY (TOC SYNCHRONIZATION)
     # =========================================================================
-    story.append(Paragraph("2. MODEL DOCUMENT INTEGRITY (TOC SYNCHRONIZATION)", styles["SectionHeader"]))
+    story.append(Paragraph("2. INTERNAL INTEGRITY (TOC SYNCHRONIZATION)", styles["SectionHeader"]))
 
     if int_errs == 0:
         story.append(
-            Paragraph("PASS: The Table of Contents and document body are fully aligned; no structural updates are needed.", 
-                      styles["StatusPass"])
+            Paragraph("PASS: No internal TOC vs. body discrepancies were reported.", styles["StatusPass"])
         )
     else:
         story.append(
-            Paragraph(f"{int_errs} internal discrepancy(ies) detected. The Table of Contents does not match the document body; review and update the headings or section structure to ensure alignment.", 
-                      styles["StatusFail"])
+            Paragraph(f"{int_errs} internal discrepancy(ies) detected.", styles["StatusFail"])
         )
         story.append(Spacer(1, 0.08 * inch))
         int_rows = [[
@@ -287,7 +285,8 @@ def generate_audit_pdf_report(audit_results: dict, output_filename: str) -> None
     story.append(Paragraph("3. TEMPLATE COMPLIANCE & STRUCTURE", styles["SectionHeader"]))
 
     template_structure = audit_results.get("template_structure") or []
-
+    print(f"Template Structure: {template_structure}")
+    
     missing = [e for e in template_discrepancies if "Missing Mandatory" in str(e.get("issue", ""))]
     numbering = [e for e in template_discrepancies if "Incorrect Section Numbering" in str(e.get("issue", ""))]
     extra = [e for e in template_discrepancies if "Extra/Non-Standard" in str(e.get("issue", ""))]
@@ -302,16 +301,19 @@ def generate_audit_pdf_report(audit_results: dict, output_filename: str) -> None
     }
     missing_texts = {str(e.get("section", "")).strip().lower() for e in missing}
     incorrect_num_texts = {str(e.get("section", "")).strip().lower() for e in numbering}
-    compliant_sections = sorted(all_tpl_sections - missing_texts - incorrect_num_texts)
-
+    #compliant_sections = sorted(all_tpl_sections - missing_texts - incorrect_num_texts)
+    compliant_sections = all_tpl_sections - missing_texts - incorrect_num_texts
+    print(f"Compliant Sections: {compliant_sections}")
+    
     if compliant_sections:
-        compliant_str = " | ".join(s.title() for s in compliant_sections)
+        compliant_str = "  |  ".join(s.title() for s in compliant_sections)
         story.append(
             Paragraph(f"Compliant sections: <i>{_esc(compliant_str)}</i>", styles["StatusPass"])
         )
     else:
         total_tpl = len(all_tpl_sections)
         story.append(
+            #Paragraph("No template sections passed without numbering or presence issues.", styles["CorporateBody"])
             Paragraph(f"""
             None of the {total_tpl} expected template sections passed without issues - each is affected by 
             missing content, numbering discrepancies, or both. See Section 3B for specific remediation items.
@@ -356,6 +358,7 @@ def generate_audit_pdf_report(audit_results: dict, output_filename: str) -> None
             ])
 
         gap_table = LongTable(gap_rows, colWidths=[1.5 * inch, 1.8 * inch, 3.2 * inch], repeatRows=1)
+        #gap_table.setStyle(_standard_table_style(header_bg=COLOR_SECONDARY, header_fg=colors.white))
         gap_table.setStyle(_standard_table_style())
         story.append(gap_table)
 
@@ -424,21 +427,23 @@ def generate_audit_pdf_report(audit_results: dict, output_filename: str) -> None
         body_rows = [[
             Paragraph("<b>#</b>", styles["CellSmall"]),
             Paragraph("<b>Type</b>", styles["CellSmall"]),
+            Paragraph("<b>Level</b>", styles["CellSmall"]),
             Paragraph("<b>Heading Number</b>", styles["CellSmall"]),
             Paragraph("<b>Heading Text</b>", styles["CellSmall"]),
-            Paragraph("<b>Style</b>", styles["CellSmall"]),
-            Paragraph("<b>ilvl</b>", styles["CellSmall"]),
+            #Paragraph("<b>Style</b>", styles["CellSmall"]),
+            #Paragraph("<b>ILVL</b>", styles["CellSmall"]),
         ]]
         for i, item in enumerate(body_headings, 1):
             body_rows.append([
                 Paragraph(str(i), styles["CellSmall"]),
                 Paragraph(_esc(item.get("type")), styles["CellSmall"]),
+                Paragraph(_esc(item.get("level")), styles["CellSmall"]),
                 Paragraph(_esc(item.get("heading_number")), styles["CellSmall"]),
                 Paragraph(_esc(item.get("heading_text")), styles["CellSmall"]),
-                Paragraph(_esc(item.get("style")), styles["CellSmall"]),
-                Paragraph(_esc(item.get("ilvl")), styles["CellSmall"]),
+                #Paragraph(_esc(item.get("style")), styles["CellSmall"]),
+                #Paragraph(_esc(item.get("ilvl")), styles["CellSmall"]),
             ])
-        story.append(LongTable(body_rows, colWidths=[0.35 * inch, 1.2 * inch, 0.6 * inch, 2.35 * inch, 1.45 * inch, 0.5 * inch], repeatRows=1))
+        story.append(LongTable(body_rows, colWidths=[0.35 * inch, 1.25 * inch, 0.65 * inch, 0.85 * inch, 3.4 * inch], repeatRows=1))
         story[-1].setStyle(_standard_table_style())
     else:
         story.append(Paragraph("No body headings found.", styles["CorporateBody"]))
@@ -450,6 +455,7 @@ def generate_audit_pdf_report(audit_results: dict, output_filename: str) -> None
     # =========================================================================
     story.append(Paragraph("5. TEMPLATE VS. DOCUMENT STRUCTURAL VIEW", styles["SectionHeader"]))
     struct_df = audit_results.get("doc_template_structural_view")
+    print(struct_df)
     if isinstance(struct_df, pd.DataFrame) and not struct_df.empty:
         # Select/order key columns cleanly if present, otherwise include all columns
         preferred_cols = [
@@ -466,6 +472,9 @@ def generate_audit_pdf_report(audit_results: dict, output_filename: str) -> None
             "Match Indicator"
         ]
 
+        #cols = [c for c in preferred_cols if c in struct_df.columns] + [
+        #    c for c in struct_df.columns if c not in preferred_cols
+        #]
 
         cols = preferred_cols
 

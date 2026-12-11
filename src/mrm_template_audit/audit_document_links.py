@@ -56,7 +56,7 @@ def audit_document_links(doc_path):
             parent_paragraph = start_node.getparent()
             if parent_paragraph is not None:
                 full_par_text = "".join([t.text for t in parent_paragraph.xpath('.//w:t') if t.text])
-                source_text = f"[Point at: {full_par_text[:50].strip()}...]" if full_par_text.strip() else "[Empty Location]"
+                source_text = f"[Point at: {full_par_text[:100].strip()}...]" if full_par_text.strip() else "[Empty Location]"
             else:
                 source_text = "[Empty Location]"
 

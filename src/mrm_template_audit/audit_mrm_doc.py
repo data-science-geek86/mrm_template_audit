@@ -3,6 +3,8 @@ import pandas as pd
 import re
 import docx
 
+# CODE CHANGE LOG:
+## 11 DEC 2026 - Consistent output - Numbering regex pattern updated. This included numbering with textual bullets like Appendix 1 in numbering formats.
 def extract_toc_from_document(file_path):
     """
     Extracts Table of Contents (TOC) entries from a Word document based on paragraph styles.
@@ -41,7 +43,9 @@ def extract_toc_from_document(file_path):
 
     # Regex pattern to separate Numbering (e.g., 1.2.3) from Title
     # Group 1: The Numbering | Group 2: The Title
-    heading_split_pattern = r'^(?:Section\s+)?(\d+(?:\.\d+)*)\.?\s+(.*)'
+    #heading_split_pattern = r'^([\d\.]+)\s+(.*)'
+    
+    #heading_split_pattern = r'^(?:Section\s+)?(\d+(?:\.\d+)*)\.?\s+(.*)'
 
     for p in not_none:
         style_name = p.style.lower()
@@ -49,6 +53,7 @@ def extract_toc_from_document(file_path):
             # Get the level from the style name (e.g., 'toc 1' -> 1)
             level_match = re.search(r'\d+', style_name)
             level = level_match.group() if level_match else "Unknown"
+            #print(style_name)
             
             # 1. Strip the Page Number (Everything after the LAST tab or large space)
             # We split by tab and keep everything EXCEPT the last element (the page number)
@@ -65,13 +70,25 @@ def extract_toc_from_document(file_path):
             # \.?         -> Optional trailing dot after the number (e.g., '3.')
             # [\s\t]+     -> One or more spaces OR tabs (The separator)
             # (.*)        -> The rest of the text (Group 2)
-            heading_split_pattern = r'^([\d\.]+)\.?[\s\t]+(.*)'
-            
+            #heading_split_pattern = r'^([\d\.]+)\.?[\s\t]+(.*)'
+            udf_patterns = ["Archived", "Appendix", "Annex", "Exhibit", "Schedule"] 
+            udf_pattern_string = "|".join(re.escape(pattern) for pattern in udf_patterns)
+
+            # heading_split_pattern = re.compile(
+            #     rf"^(?:Section\s+)?(\d+(?:\.\d+)*|(?:{udf_pattern_string})(?:\s+[A-Z0-9]+)?)"
+            #     r"\.?\s*[:\-–]?\s+(.*)$",
+            #     re.IGNORECASE,
+            # )
+
+            heading_split_pattern = re.compile(
+                rf"^(?:Section\s+)?(\d+(?:\.\d+)*\.?|(?:{udf_pattern_string})(?:\s+[A-Z0-9]+)?\.?)"
+                r"\s*[:\-–]?\s+(.*)$",
+                re.IGNORECASE,
+                )
             if raw_text:
                 match = re.match(heading_split_pattern, raw_text)
                 if match:
-                    # Clean the number (remove any trailing dots like '3.' -> '3')
-                    h_number = match.group(1).rstrip('.')
+                    h_number = match.group(1)
                     h_text = match.group(2).strip()
                 else:
                     # Fallback for non-numbered entries (e.g., "Executive Summary")
@@ -86,10 +103,14 @@ def extract_toc_from_document(file_path):
                 })
     
     return(toc_data)
+
   
     
     
 
+
+# CODE CHANGE LOG:
+## 28 NOV 2027 - Consistent output - return statement is updated to align the output with `extract_heading_structure_with_numbering` 
 
 from docx import Document
 import re
@@ -134,8 +155,8 @@ def infer_toc_from_document(file_path):
         # 2. Detect Heading Styles (The 'Structure' of the TOC)
         if para.style.name.startswith('Heading'):
 
-            style_name = para.style.name.lower()
-            #level = para.style.name.split()[-1]
+            # style_name = para.style.name.lower()
+            style_name = para.style.name
             level_match = re.search(r'\d+', style_name)
             level = level_match.group() if level_match else "Unknown"
             
@@ -149,6 +170,7 @@ def infer_toc_from_document(file_path):
             
             # Separate Numbering from Text
             match = re.match(heading_split_pattern, raw_text)
+            #print(match)
             if match:
                 h_number = match.group(1)
                 h_text = match.group(2)
@@ -159,9 +181,10 @@ def infer_toc_from_document(file_path):
         
             toc_entries.append({
                 "type": "Document Structure",
-                "level": level,
                 "heading_number": h_number,
-                "heading_text": h_text
+                "heading_text": h_text,
+                "style": style_name,
+                "level": level,
                 })
             
     if toc_entries:
@@ -173,11 +196,13 @@ def infer_toc_from_document(file_path):
 
 
 
+
+###############################################################################################
 import pandas as pd
 from docx import Document
 from docx.oxml.ns import qn
 
-def get_numbering_definitions(doc):
+# DOCSTRING WIP - get_numbering_definitions 
     """
     Parses the internal `numbering.xml` of a Word document to extract list start values.
 
@@ -199,42 +224,94 @@ def get_numbering_definitions(doc):
         Word stores numbering in two parts: `abstractNum` (the template) and 
         `num` (the instance). This function resolves the link between both.
     """
+
+def get_numbering_definitions(doc):
+    """
+    Return numbering definitions by numId and level, including the level's
+    start value, format, and display template.
+    """
     try:
-        numbering_part = doc.part.numbering_part
-        numbering_xml = numbering_part.element
+        numbering_xml = doc.part.numbering_part.element
     except (AttributeError, KeyError):
         return {}
 
-    # Define the namespace map for Word
-    ns = {'w': 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'}
+    def read_level(level, fallback=None):
+        fallback = fallback or {}
+        start = level.find(qn("w:start"))
+        num_fmt = level.find(qn("w:numFmt"))
+        level_text = level.find(qn("w:lvlText"))
 
-    # Map abstractNumId to its levels' start values
-    abstract_map = {}
-    for abstract_num in numbering_xml.xpath('//w:abstractNum'):
-        abs_id = abstract_num.get(qn('w:abstractNumId'))
+        return {
+            "start": int(start.get(qn("w:val")))
+            if start is not None
+            else fallback.get("start", 1),
+            "numFmt": num_fmt.get(qn("w:val"))
+            if num_fmt is not None
+            else fallback.get("numFmt", "decimal"),
+            "lvlText": level_text.get(qn("w:val"))
+            if level_text is not None
+            else fallback.get("lvlText"),
+        }
+
+    abstract_levels = {}
+    for abstract_num in numbering_xml.findall(qn("w:abstractNum")):
+        abstract_id = abstract_num.get(qn("w:abstractNumId"))
         levels = {}
-        for lvl in abstract_num.xpath('.//w:lvl', namespaces=ns):
-            ilvl_val = lvl.get(qn('w:ilvl'))
-            if ilvl_val is not None:
-                ilvl = int(ilvl_val)
-                start_elem = lvl.find(qn('w:start'))
-                start_val = int(start_elem.get(qn('w:val'))) if start_elem is not None else 1
-                levels[ilvl] = start_val
-        abstract_map[abs_id] = levels
 
-    # Map actual numId to the abstract levels
-    num_id_map = {}
-    for num in numbering_xml.xpath('//w:num'):
-        num_id = num.get(qn('w:numId'))
-        abs_ref = num.find(qn('w:abstractNumId'))
-        if abs_ref is not None:
-            abs_id = abs_ref.get(qn('w:val'))
-            if abs_id in abstract_map:
-                num_id_map[num_id] = abstract_map[abs_id]
-                
-    return num_id_map
+        for level in abstract_num.findall(qn("w:lvl")):
+            ilvl = level.get(qn("w:ilvl"))
+            if ilvl is not None:
+                levels[int(ilvl)] = read_level(level)
 
-def get_numbering_info(para):
+        abstract_levels[abstract_id] = levels
+
+    definitions = {}
+    for num in numbering_xml.findall(qn("w:num")):
+        num_id = num.get(qn("w:numId"))
+        abstract_ref = num.find(qn("w:abstractNumId"))
+        if abstract_ref is None:
+            continue
+
+        abstract_id = abstract_ref.get(qn("w:val"))
+        if abstract_id not in abstract_levels:
+            continue
+
+        levels = {
+            ilvl: level.copy()
+            for ilvl, level in abstract_levels[abstract_id].items()
+        }
+
+        for override in num.findall(qn("w:lvlOverride")):
+            ilvl_value = override.get(qn("w:ilvl"))
+            if ilvl_value is None:
+                continue
+
+            ilvl = int(ilvl_value)
+            level_override = override.find(qn("w:lvl"))
+            if level_override is not None:
+                levels[ilvl] = read_level(
+                    level_override, levels.get(ilvl, {})
+                )
+
+            start_override = override.find(qn("w:startOverride"))
+            if start_override is not None:
+                levels.setdefault(
+                    ilvl,
+                    {"start": 1, "numFmt": "decimal", "lvlText": None},
+                )
+                levels[ilvl]["start"] = int(
+                    start_override.get(qn("w:val"))
+                )
+
+        definitions[num_id] = levels
+
+    return definitions
+
+
+###############################################################################################
+
+
+# DOCSTRING WIP - get_numbering_info(para):
     """
     Extracts numbering metadata (level and list ID) for a specific paragraph.
 
@@ -256,33 +333,126 @@ def get_numbering_info(para):
         >>> print(level)
         0
     """
-    # Standard namespaces for paragraph xpath
-    ns = {'w': 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'}
-    
-    numPr = para._p.xpath('.//w:numPr')
-    
-    if not numPr:
-        style_id = para.style.style_id
-        styles_xml = para.part.styles.element.xpath(f'./w:style[@w:styleId="{style_id}"]')
-        if styles_xml:
-            numPr = styles_xml[0].xpath('.//w:numPr')
 
-    if numPr:
-        ilvl_elem = numPr[0].find(qn('w:ilvl'))
-        numId_elem = numPr[0].find(qn('w:numId'))
-        
-        ilvl = int(ilvl_elem.get(qn('w:val'))) if ilvl_elem is not None else 0
-        numId = numId_elem.get(qn('w:val')) if numId_elem is not None else None
-        return ilvl, numId
-    
-    return None, None
+def get_numbering_info(para):
+    """Return the paragraph's (ilvl, numId), including style numbering."""
+    def read_num_pr(properties):
+        if properties is None:
+            return None, None
 
+        num_pr = properties.find(qn("w:numPr"))
+        if num_pr is None:
+            return None, None
+
+        ilvl_elem = num_pr.find(qn("w:ilvl"))
+        num_id_elem = num_pr.find(qn("w:numId"))
+
+        ilvl = (
+            int(ilvl_elem.get(qn("w:val")))
+            if ilvl_elem is not None
+            else None
+        )
+        num_id = (
+            num_id_elem.get(qn("w:val"))
+            if num_id_elem is not None
+            else None
+        )
+        return ilvl, num_id
+
+    paragraph_properties = para._p.find(qn("w:pPr"))
+    ilvl, num_id = read_num_pr(paragraph_properties)
+
+    if num_id == "0":
+        return None, None
+
+    styles_root = para.part.styles.element
+    style_id = para.style.style_id
+    visited_style_ids = set()
+
+    while style_id and style_id not in visited_style_ids:
+        visited_style_ids.add(style_id)
+
+        style_element = next(
+            (
+                style
+                for style in styles_root.findall(qn("w:style"))
+                if style.get(qn("w:styleId")) == style_id
+            ),
+            None,
+        )
+        if style_element is None:
+            break
+
+        style_properties = style_element.find(qn("w:pPr"))
+        style_ilvl, style_num_id = read_num_pr(style_properties)
+
+        if num_id is None:
+            num_id = style_num_id
+        if ilvl is None:
+            ilvl = style_ilvl
+        if num_id == "0":
+            return None, None
+
+        based_on = style_element.find(qn("w:basedOn"))
+        style_id = (
+            based_on.get(qn("w:val"))
+            if based_on is not None
+            else None
+        )
+
+    if num_id is None:
+        return None, None
+
+    return (ilvl if ilvl is not None else 0), num_id
+
+
+def format_counter(value, number_format):
+    """Format a counter using common Word numbering formats."""
+    if number_format == "none":
+        return ""
+
+    if number_format == "decimalZero":
+        return f"{value:02d}"
+
+    if number_format in ("upperRoman", "lowerRoman") and value > 0:
+        roman_values = (
+            (1000, "M"), (900, "CM"), (500, "D"), (400, "CD"),
+            (100, "C"), (90, "XC"), (50, "L"), (40, "XL"),
+            (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I"),
+        )
+        remaining = value
+        result = ""
+
+        for amount, numeral in roman_values:
+            count, remaining = divmod(remaining, amount)
+            result += numeral * count
+
+        return result if number_format == "upperRoman" else result.lower()
+
+    if number_format in ("upperLetter", "lowerLetter") and value > 0:
+        remaining = value
+        result = ""
+
+        while remaining:
+            remaining -= 1
+            result = chr(ord("A") + remaining % 26) + result
+            remaining //= 26
+
+        return result if number_format == "upperLetter" else result.lower()
+
+    return str(value)
+
+
+###############################################################################################
+
+# CODE CHANGE LOG:
+## 28 NOV 2027 - Consistent output - return statement is updated to align the output with `extract_heading_structure_with_numbering` 
 
 
 import pandas as pd
 from docx import Document
 
-def extract_heading_structure_with_numbering(file_path, num_definitions):
+# extract_heading_structure_with_numbering
     """
     Extracts the document heading hierarchy by resolving auto-generated Word numbering.
 
@@ -322,55 +492,86 @@ def extract_heading_structure_with_numbering(file_path, num_definitions):
         >>> defs = get_numbering_definitions(doc)
         >>> structure = extract_heading_structure_with_numbering("MDD.docx", defs)
     """
+def extract_heading_structure_with_numbering(file_path, num_definitions, doc_heading_style="Heading"):
+    """Extract heading text and its resolved Word numbering."""
     doc = Document(file_path)
     toc_entries = []
     active_counters = {}
 
     for para in doc.paragraphs:
-        # Only process Headings to build TOC
-        if para.style.name.startswith('Heading'):
-            # Note: Assumes get_numbering_info is defined globally as per previous steps
-            ilvl, numId = get_numbering_info(para)
-            
-            if ilvl is not None and numId is not None:
-                state_key = (numId, ilvl)
-                
-                # 1. Start Value Lookup
-                start_val = num_definitions.get(numId, {}).get(ilvl, 1)
-                
-                # 2. Increment or Initialize
-                if state_key not in active_counters:
-                    active_counters[state_key] = start_val
-                else:
-                    active_counters[state_key] += 1
-                
-                # 3. Reset Children
-                for reset_lvl in range(ilvl + 1, 10):
-                    child_key = (numId, reset_lvl)
-                    if child_key in active_counters:
-                        # Reset to start value - 1 so the next increment brings it to start_val
-                        active_counters[child_key] = num_definitions.get(numId, {}).get(reset_lvl, 1) - 1
+        
+        # Changed on 02/12/2026
+        #if not para.style.name.lower().startswith("heading"):
+        #if not doc_heading_style.lower() in para.style.name.lower():
+        if not para.style.name.lower().startswith(doc_heading_style.lower()):
+            continue
 
-                # 4. Build Number String
-                num_parts = []
-                for i in range(ilvl + 1):
-                    num_parts.append(str(active_counters.get((numId, i), 1)))
-                heading_num = ".".join(num_parts)
+        level_match = re.search(r"\d+", para.style.name)
+        level = level_match.group() if level_match else "Unknown"
+        ilvl, num_id = get_numbering_info(para)
+
+        heading_num = "N/A"
+
+        if ilvl is not None and num_id is not None:
+            level_definitions = num_definitions.get(num_id, {})
+            current_level = level_definitions.get(
+                ilvl, {"start": 1, "numFmt": "decimal", "lvlText": None}
+            )
+            state_key = (num_id, ilvl)
+
+            if state_key not in active_counters:
+                active_counters[state_key] = current_level["start"]
             else:
-                heading_num = "N/A"
+                active_counters[state_key] += 1
 
-            toc_entries.append({
-                "type": "Document Structure",
-                'heading_number': heading_num,
-                'heading_text': para.text.strip(),
-                'style': para.style.name,
-                'ilvl': ilvl
-            })
+            for child_level in range(ilvl + 1, 10):
+                child_key = (num_id, child_level)
+                if child_key in active_counters:
+                    child_start = level_definitions.get(
+                        child_level, {"start": 1}
+                    )["start"]
+                    active_counters[child_key] = child_start - 1
+
+            level_text = current_level.get("lvlText")
+            if level_text:
+                def replace_level_number(match):
+                    referenced_level = int(match.group(1)) - 1
+                    referenced_definition = level_definitions.get(
+                        referenced_level,
+                        {"start": 1, "numFmt": "decimal"},
+                    )
+                    value = active_counters.get(
+                        (num_id, referenced_level),
+                        referenced_definition["start"],
+                    )
+                    return format_counter(
+                        value, referenced_definition.get("numFmt", "decimal")
+                    )
+
+                heading_num = re.sub(
+                    r"%([1-9])", replace_level_number, level_text
+                )
+            else:
+                heading_num = ".".join(
+                    str(active_counters.get((num_id, index), 1))
+                    for index in range(ilvl + 1)
+                )
+
+        toc_entries.append({
+            "type": "Document Structure",
+            "heading_number": heading_num,
+            "heading_text": para.text.strip(),
+            "style": para.style.name,
+            "level": level,
+            "ilvl": ilvl,
+        })
 
     return toc_entries
 
+####################################################################################################
 
 
+import os
 import numpy as np
 from docx import Document
 
@@ -395,16 +596,24 @@ def audit_model_document(model_path, template_path):
             item['level'] == 'Unknown' and 
             item['heading_number'] == 'N/A' and 
             'contents' in item['heading_text'].lower()
-        )
+            )
     ]
 
     model_doc_obj = Document(model_path)
     model_num_defs = get_numbering_definitions(model_doc_obj)
     body_headings = extract_heading_structure_with_numbering(model_path, model_num_defs)
+    filtered_body_headings = [
+        item for item in body_headings 
+        if not (
+            item['heading_number'] == 'N/A' and 
+            item['heading_text'].lower().strip()==''
+            )
+            
+    ]
 
     for i, toc_entry in enumerate(filtered_literal_toc):
         try:
-            body_match = body_headings[i]
+            body_match = filtered_body_headings[i]
             if (toc_entry['heading_number'] != body_match['heading_number'] or 
                 toc_entry['heading_text'] != body_match['heading_text']):
                 
@@ -421,7 +630,32 @@ def audit_model_document(model_path, template_path):
             })
 
     # --- PART 2: Model vs Template Compliance ---
+
+##########################################################################################################
+########### 28 NOV 2026 - TOC is not available in Template, read it from BODY of the Template ############
     template_structure = extract_toc_from_document(template_path)
+    #print(template_structure)
+    if not template_structure:
+        template_structure = infer_toc_from_document(template_path)
+        all_na = all(item.get('heading_number') == 'N/A' for item in template_structure)
+        #print(all_na)  # Output: False
+
+        if all_na:
+            print(f"--- Warning - TOC in template does not seem to be in standard format or structure. Trying to infer the TOC from Document Structure from: {template_path} ---")
+            template_doc_obj = Document(template_path)
+            template_num_defs = get_numbering_definitions(template_doc_obj)
+            template_structure = extract_heading_structure_with_numbering(template_path, template_num_defs)
+            #print(template_structure)
+        elif not all_na:
+            template_structure = template_structure
+
+        else:
+            print(f"--- Warning - Check the file manually. Unable to infer the TOC from Document Structure from: {template_path} ---")
+            return
+        
+##########################################################################################################
+##########################################################################################################
+
     filtered_template_structure = [
         item for item in template_structure 
         if not (
@@ -487,15 +721,40 @@ def audit_model_document(model_path, template_path):
     )
 
     # Sort using a tuple of integers as the sort key
-    def parse_section_key(x):
-        if pd.isna(x) or str(x).strip() == "":
-            return (float("inf"),)  # Pushes NaN/empty rows to the end
-        return tuple(int(part) for part in str(x).strip().split(".") if part)
+    # def parse_section_key(x):
+    #     if pd.isna(x) or str(x).strip() == "":
+    #         return (float("inf"),)  # Pushes NaN/empty rows to the end
+    #     return tuple(int(part) for part in str(x).strip().replace("N/A", "").split(".") if part)
 
-    doc_template_merged_df_sorted = doc_template_merged_df.sort_values(
-        by="Template_heading_number",
-        key=lambda col: col.map(parse_section_key)
-        ).reset_index(drop=True)
+    # doc_template_merged_df_sorted = doc_template_merged_df.sort_values(
+    #     by="Template_heading_number",
+    #     key=lambda col: col.map(parse_section_key)
+    #     ).reset_index(drop=True)
+
+    # Sort each component numerically when possible, otherwise alphabetically.
+    def parse_section_key(x):
+        if pd.isna(x):
+            return ((2, ""),)  # Missing values sort last
+
+        value = str(x).strip()
+        if not value or value.casefold() == "n/a":
+            return ((2, ""),)
+
+        return tuple(
+            (0, int(part)) if part.isdigit() else (1, part.casefold())
+            for part in value.split(".")
+            if part.strip()
+        )
+
+    doc_template_merged_df_sorted = (
+        doc_template_merged_df
+        .sort_values(
+            by="Template_heading_number",
+            key=lambda col: col.map(parse_section_key),
+        )
+        .reset_index(drop=True)
+    )
+
 
     # Rename columns (key_0, merge_indicator) to more meaningful names
     doc_template_merged_df_sorted.rename(columns={
@@ -509,7 +768,9 @@ def audit_model_document(model_path, template_path):
         'right_only': 'Document Only',
         'both': 'Matched in Both Template and Document'
     })
+    #print(doc_template_merged_df_sorted.columns)
 
+    
     # Rename columns to be more presentatable and descriptive
     doc_template_merged_df_sorted.rename(columns={
         'heading_text': 'Heading Text',
@@ -547,5 +808,7 @@ def audit_model_document(model_path, template_path):
         print("Document is 100% compliant with the Enterprise Template.")
 
     return audit_report
+
+
 
 
